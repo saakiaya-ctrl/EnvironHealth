@@ -48,7 +48,7 @@ The demo uses **fictional** data covering 30 days. No real health data is stored
 
 ## Team
 
-- YOUR NAME
-- TEAMMATE NAME
+- saaki aya
+- hiba chemchame
 
 Created for GenHacks 2026.
