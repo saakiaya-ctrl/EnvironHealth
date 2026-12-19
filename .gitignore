@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# EnviroHealth Analyst
+.venv/
+__pycache__/
+*.db
+.streamlit/secrets.toml
+# Base SQLite locale (données de santé personnelles)
+donnees/
