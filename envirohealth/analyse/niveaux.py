@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass
 
 from .. import config
+from ..langues import nombre, nombre_court, t
 
 
 def _nombre(valeur) -> float | None:
@@ -27,21 +28,21 @@ def depasse_haut(valeur: float, seuil: config.Seuil) -> bool:
 
 def _situation(valeur: float | None, seuil: config.Seuil) -> str:
     if valeur is None:
-        return "Donnée indisponible"
+        return t("situation_indisponible")
     if depasse_haut(valeur, seuil):
-        return "Au-dessus du seuil"
+        return t("situation_au_dessus")
     if seuil.bas is not None and valeur < seuil.bas:
-        return "En dessous du seuil"
-    return "Dans la norme"
+        return t("situation_en_dessous")
+    return t("situation_norme")
 
 
 def _reference(seuil: config.Seuil) -> str:
     morceaux = []
     if seuil.bas is not None:
-        morceaux.append(f"≥ {seuil.bas:g}")
+        morceaux.append(f"≥ {nombre_court(seuil.bas)}")
     if seuil.haut is not None:
-        morceaux.append(f"{'<' if seuil.haut_inclus else '≤'} {seuil.haut:g}")
-    return " et ".join(morceaux) + (f" {seuil.unite}" if seuil.unite else "")
+        morceaux.append(f"{'<' if seuil.haut_inclus else '≤'} {nombre_court(seuil.haut)}")
+    return f" {t('et')} ".join(morceaux) + (f" {seuil.unite}" if seuil.unite else "")
 
 
 def evaluer_niveaux(valeurs: dict, soupcons: list[str], disponibilite: dict | None = None) -> list[dict]:
@@ -53,13 +54,13 @@ def evaluer_niveaux(valeurs: dict, soupcons: list[str], disponibilite: dict | No
         if colonne == "pollen" and disponibilite.get("pollen") is False:
             valeur = None
         lignes.append({
-            "Facteur": seuil.libelle,
-            "Votre soupçon": "⭐" if config.COLONNE_VERS_SOUPCON.get(colonne) in soupcons else "",
-            "Niveau du jour": "—" if valeur is None else f"{valeur:.1f} {seuil.unite}".strip(),
-            "Référence": _reference(seuil),
-            "Source": seuil.source,
-            "Situation": _situation(valeur, seuil),
-            "Note": seuil.note,
+            t("niveaux_col_facteur"): seuil.libelle,
+            t("niveaux_col_soupcon"): "⭐" if config.COLONNE_VERS_SOUPCON.get(colonne) in soupcons else "",
+            t("niveaux_col_niveau"): "—" if valeur is None else f"{nombre(valeur, 1)} {seuil.unite}".strip(),
+            t("niveaux_col_reference"): _reference(seuil),
+            t("niveaux_col_source"): seuil.libelle_source,
+            t("niveaux_col_situation"): _situation(valeur, seuil),
+            t("niveaux_col_note"): seuil.note,
         })
     return lignes
 
@@ -81,63 +82,68 @@ class Case:
 
 def niveau_uv(uv: float) -> str:
     """Libellé de l'échelle OMS de l'indice UV."""
-    for borne, libelle in config.ECHELLE_UV:
+    for borne, code in config.ECHELLE_UV:
         if uv >= borne:
-            return libelle
-    return "Faible"
+            return t(f"uv_{code}")
+    return t("uv_faible")
 
 
 def _case_particules(nom: str, colonne: str, valeur: float | None) -> Case:
     seuil = config.SEUILS[colonne]
     if valeur is None:
-        return Case(nom, "—", "Donnée manquante", "normal")
+        return Case(nom, "—", t("case_manquante"), "normal")
+    texte = f"{nombre(valeur, 0)} µg/m³"
     if depasse_haut(valeur, seuil):
-        return Case(nom, f"{valeur:.0f} µg/m³", f"Au-dessus du seuil OMS ({seuil.haut:g})", "alerte")
-    return Case(nom, f"{valeur:.0f} µg/m³", f"Sous le seuil OMS ({seuil.haut:g})", "normal")
+        return Case(nom, texte, t("case_au_dessus_oms", seuil=nombre_court(seuil.haut)), "alerte")
+    return Case(nom, texte, t("case_sous_oms", seuil=nombre_court(seuil.haut)), "normal")
 
 
 def _case_temperature(temp_min: float | None, temp_max: float | None) -> Case:
     seuil = config.SEUILS["temp_min"]
+    nom = t("case_temperature")
     if temp_min is None:
-        return Case("Température", "—", "Donnée manquante", "normal")
-    maximum = "—" if temp_max is None else f"{temp_max:.0f} °C"
-    texte = f"{temp_min:.0f} °C / {maximum}"
+        return Case(nom, "—", t("case_manquante"), "normal")
+    maximum = "—" if temp_max is None else f"{nombre(temp_max, 0)} °C"
+    texte = f"{nombre(temp_min, 0)} °C / {maximum}"
     if temp_min < seuil.bas:
-        return Case("Température", texte, f"Air froid (min. < {seuil.bas:g} °C)", "alerte")
-    return Case("Température", texte, f"Pas d'air froid (min. ≥ {seuil.bas:g} °C)", "normal")
+        return Case(nom, texte, t("case_air_froid", seuil=nombre_court(seuil.bas)), "alerte")
+    return Case(nom, texte, t("case_pas_air_froid", seuil=nombre_court(seuil.bas)), "normal")
 
 
 def _case_humidite(humidite: float | None) -> Case:
     seuil = config.SEUILS["humidite"]
+    nom = t("case_humidite")
     if humidite is None:
-        return Case("Humidité", "—", "Donnée manquante", "normal")
-    texte = f"{humidite:.0f} %"
+        return Case(nom, "—", t("case_manquante"), "normal")
+    texte = f"{nombre(humidite, 0)} %"
     if humidite > seuil.haut:
-        return Case("Humidité", texte, f"Air humide (> {seuil.haut:g} %)", "alerte")
+        return Case(nom, texte, t("case_air_humide", seuil=nombre_court(seuil.haut)), "alerte")
     if humidite < seuil.bas:
-        return Case("Humidité", texte, f"Air sec (< {seuil.bas:g} %)", "alerte")
-    return Case("Humidité", texte, f"Zone confortable ({seuil.bas:g}-{seuil.haut:g} %)", "normal")
+        return Case(nom, texte, t("case_air_sec", seuil=nombre_court(seuil.bas)), "alerte")
+    return Case(nom, texte, t("case_confortable", bas=nombre_court(seuil.bas),
+                             haut=nombre_court(seuil.haut)), "normal")
 
 
 def _case_uv(uv: float | None) -> Case:
     seuil = config.SEUILS["uv"]
+    nom = t("case_uv")
     if uv is None:
-        return Case("Indice UV", "—", "Donnée manquante", "normal")
-    libelle = niveau_uv(uv)
+        return Case(nom, "—", t("case_manquante"), "normal")
     etat = "alerte" if depasse_haut(uv, seuil) else "normal"
-    return Case("Indice UV", f"{uv:.0f}", f"{libelle} (échelle OMS)", etat)
+    return Case(nom, nombre(uv, 0), t("case_uv_echelle", niveau=niveau_uv(uv)), etat)
 
 
 def _case_pollen(pollen: float | None, disponible: bool) -> Case:
     seuil = config.SEUILS["pollen"]
+    nom = t("case_pollen")
     if not disponible:
-        return Case("Pollen", "—", "Indisponible ici", "indisponible")
+        return Case(nom, "—", t("case_indisponible"), "indisponible")
     if pollen is None:
-        return Case("Pollen", "—", "Donnée manquante", "normal")
-    texte = f"{pollen:.0f} grains/m³"
+        return Case(nom, "—", t("case_manquante"), "normal")
+    texte = f"{nombre(pollen, 0)} grains/m³"
     if depasse_haut(pollen, seuil):
-        return Case("Pollen", texte, f"Au-dessus du repère ({seuil.haut:g})", "alerte")
-    return Case("Pollen", texte, f"Sous le repère ({seuil.haut:g})", "normal")
+        return Case(nom, texte, t("case_au_dessus_repere", seuil=nombre_court(seuil.haut)), "alerte")
+    return Case(nom, texte, t("case_sous_repere", seuil=nombre_court(seuil.haut)), "normal")
 
 
 def cases_air(valeurs: dict, disponibilite: dict | None = None) -> list[Case]:

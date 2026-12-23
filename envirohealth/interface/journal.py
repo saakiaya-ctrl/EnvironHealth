@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from datetime import date
+from html import escape
 
 import pandas as pd
 import streamlit as st
 
 from .. import config
 from ..collecte.synchronisation import synchroniser
+from ..langues import date_affichee, langue_courante, t
+from ..lieu import traduire_nom
 from .composants import air_aujourdhui, message_differe
 from .style import calendrier_html, carte, html
 
@@ -22,14 +25,14 @@ def _enregistrer(base, trace) -> None:
     jour: date = etat.get("j_date") or date.today()
     remplace = base.enregistrer_journal(jour.isoformat(), etat["j_gene"], etat["j_sommeil"],
                                         etat["j_activite"], lieu)
-    trace.noter("Stockage", f"Note {'remplacée' if remplace else 'enregistrée'} pour le {jour:%d/%m/%Y}",
-                {"gene": etat["j_gene"], "sommeil": etat["j_sommeil"],
-                 "activite": etat["j_activite"], "lieu": lieu.libelle})
+    # Seuls des codes sont enregistrés (« forte », « 6_8 »…) : ils sont traduits à l'affichage.
+    trace.noter("stockage", "trace_note_remplacee" if remplace else "trace_note_enregistree",
+                {"date": jour.isoformat(), "gene": etat["j_gene"], "sommeil": etat["j_sommeil"],
+                 "activite": etat["j_activite"], "lieu": lieu.vers_dict()})
     resume = synchroniser(base, trace)
-    message_differe("Journée remplacée" if remplace else "Journée enregistrée", "toast")
+    message_differe("journal_remplacee" if remplace else "journal_enregistree", "toast")
     if resume["erreurs"]:
-        message_differe("Air et météo non récupérés pour l'instant : vous pourrez réessayer "
-                        "depuis « Mes déclencheurs ».", "warning")
+        message_differe("journal_sync_echec", "warning")
     # Les pastilles reviennent à vide, comme dans la maquette.
     for cle in CLES_SAISIE:
         etat[cle] = None
@@ -38,35 +41,43 @@ def _enregistrer(base, trace) -> None:
 def _formulaire(base, trace, n_notes: int) -> None:
     lieu = base.lieu_actuel()
     if n_notes == 0:
-        st.markdown("## Bienvenue")
-        html('<p class="eh-muet">Notez votre première journée. Cela prend 20 secondes.</p>')
+        st.markdown(f"## {t('bienvenue')}")
+        html(f'<p class="eh-muet">{escape(t("journal_premiere"))}</p>')
     else:
-        st.markdown("## Ma journée")
-        html('<p class="eh-muet">Notez votre journée chaque soir.</p>')
+        st.markdown(f"## {t('journal_ma_journee')}")
+        html(f'<p class="eh-muet">{escape(t("journal_chaque_soir"))}</p>')
 
-    gene = st.pills("Toux ou gêne respiratoire aujourd'hui", list(config.GENE),
-                    format_func=config.GENE_LIBELLES.get, key="j_gene")
-    sommeil = st.pills("Sommeil de la nuit dernière", list(config.SOMMEIL),
-                       format_func=config.SOMMEIL_LIBELLES.get, key="j_sommeil")
-    activite = st.pills("Activité en extérieur", list(config.ACTIVITE),
-                        format_func=config.ACTIVITE_LIBELLES.get, key="j_activite")
-    st.date_input("Jour noté", value=date.today(), max_value=date.today(), format="DD/MM/YYYY", key="j_date")
-    st.caption(f"Lieu de ce jour : {lieu.libelle} (modifiable dans Réglages).")
-    st.button("Enregistrer ma journée", type="primary",
+    # Les options sont des codes ; seuls les libellés affichés sont traduits.
+    gene = st.pills(t("journal_gene"), list(config.GENE),
+                    format_func=lambda c: t(f"gene_{c}"), key="j_gene")
+    sommeil = st.pills(t("journal_sommeil"), list(config.SOMMEIL),
+                       format_func=lambda c: t(f"sommeil_{c}"), key="j_sommeil")
+    activite = st.pills(t("journal_activite"), list(config.ACTIVITE),
+                        format_func=lambda c: t(f"activite_{c}"), key="j_activite")
+    # Le sélecteur de date de Streamlit n'accepte que des formats numériques.
+    format_date = "DD/MM/YYYY" if langue_courante() == "fr" else "MM/DD/YYYY"
+    st.date_input(t("journal_jour"), value=date.today(), max_value=date.today(), format=format_date, key="j_date")
+    st.caption(t("journal_lieu_du_jour", lieu=lieu.libelle))
+    st.button(t("journal_enregistrer"), type="primary",
               disabled=None in (gene, sommeil, activite),
               on_click=_enregistrer, args=(base, trace))
 
 
 def _historique(journal: pd.DataFrame) -> None:
     if journal.empty:
-        st.caption("Aucune note pour l'instant.")
+        st.caption(t("journal_aucune_note"))
         return
+
+    def lieu(ligne) -> str:
+        return ", ".join(traduire_nom(m) for m in (ligne.lieu_nom, ligne.lieu_pays) if m)
+
+    # La base ne contient que des codes : tout est traduit ici, dans la langue choisie.
     tableau = pd.DataFrame({
-        "Date": pd.to_datetime(journal["date"]).dt.strftime("%d/%m/%Y"),
-        "Gêne": journal["gene"].map(config.GENE_LIBELLES),
-        "Sommeil": journal["sommeil"].map(config.SOMMEIL_LIBELLES),
-        "Activité en extérieur": journal["activite"].map(config.ACTIVITE_LIBELLES),
-        "Lieu": journal["lieu_nom"] + ", " + journal["lieu_pays"].fillna(""),
+        t("journal_col_date"): journal["date"].map(date_affichee),
+        t("journal_col_gene"): journal["gene"].map(lambda c: t(f"gene_{c}")),
+        t("journal_col_sommeil"): journal["sommeil"].map(lambda c: t(f"sommeil_{c}")),
+        t("journal_col_activite"): journal["activite"].map(lambda c: t(f"activite_{c}")),
+        t("journal_col_lieu"): [lieu(ligne) for ligne in journal.itertuples()],
     }).iloc[::-1]
     st.dataframe(tableau, hide_index=True)
 
@@ -78,38 +89,36 @@ def afficher(base, est_demo: bool, trace) -> None:
     gauche, droite = st.columns([1.2, 1])
     with gauche, carte("journal"):
         if est_demo:
-            st.markdown("## Journal du soir")
-            st.info("Mode démo : le journal est fictif et ne peut pas être modifié.")
+            st.markdown(f"## {t('journal_titre')}")
+            st.info(t("journal_demo"))
         elif base.lieu_actuel() is None:
-            st.markdown("## Journal du soir")
-            st.warning("Choisissez d'abord un lieu dans Réglages.")
+            st.markdown(f"## {t('journal_titre')}")
+            st.warning(t("journal_sans_lieu"))
         else:
             _formulaire(base, trace, n_notes)
 
     with droite:
         with carte("comment"):
-            st.markdown("### Comment ça marche")
-            html('<ol class="eh-etapes"><li>Vous notez vos symptômes chaque soir.</li>'
-                 "<li>L'application ajoute l'air et la météo de votre ville.</li>"
-                 "<li>Après 30 jours, elle cherche ce qui déclenche vos crises.</li></ol>")
+            st.markdown(f"### {t('comment_titre')}")
+            etapes = "".join(f"<li>{escape(t(f'comment_{i}'))}</li>" for i in (1, 2, 3))
+            html(f'<ol class="eh-etapes">{etapes}</ol>')
         with carte("air"):
-            st.markdown("### L'air aujourd'hui")
+            st.markdown(f"### {t('air_titre')}")
             air_aujourdhui(base, est_demo)
 
     with carte("calendrier"):
-        st.markdown("## Mon calendrier de 30 jours")
-        html('<p class="eh-muet">Chaque case est un jour. Notez votre journée chaque soir pour la remplir. '
-             "La case entourée est la prochaine à remplir.</p>")
+        st.markdown(f"## {t('calendrier_titre')}")
+        html(f'<p class="eh-muet">{escape(t("calendrier_aide"))}</p>')
         genes = {ligne.date: config.GENE[ligne.gene] for ligne in journal.itertuples()}
         if n_notes == 0:
-            st.markdown("**Aucun jour noté pour l'instant (0 sur 30)**")
+            st.markdown(f"**{t('calendrier_vide')}**")
         elif n_notes >= config.NOTES_POUR_ANALYSE:
-            st.markdown(f"**{n_notes} jours notés : l'analyse est active.** Le calendrier montre les 30 derniers jours.")
+            st.markdown(t("calendrier_actif", n=n_notes))
         else:
-            st.markdown(f"**{n_notes} jour{'s' if n_notes > 1 else ''} noté{'s' if n_notes > 1 else ''} "
-                        f"sur {config.NOTES_POUR_ANALYSE}**")
+            cle = "calendrier_un" if n_notes == 1 else "calendrier_plusieurs"
+            st.markdown(f"**{t(cle, n=n_notes, total=config.NOTES_POUR_ANALYSE)}**")
         html(calendrier_html(genes))
 
     with carte("notes"):
-        st.markdown("### Mes notes")
+        st.markdown(f"### {t('notes_titre')}")
         _historique(journal)

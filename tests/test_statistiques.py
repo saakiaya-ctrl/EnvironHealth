@@ -15,6 +15,7 @@ from envirohealth.analyse.phases import (  # noqa: E402
     Rapport, ResultatTest, determiner_phase, est_contraire, phrase_sens,
 )
 from envirohealth.analyse.preparation import besoins_environnement, construire_tableau  # noqa: E402
+from envirohealth.langues import utiliser_langue  # noqa: E402
 from envirohealth.analyse.statistiques import holm, spearman  # noqa: E402
 
 
@@ -73,13 +74,17 @@ def test_sens_reel_et_contraire():
 
 
 def test_conseil_ne_contredit_pas_le_sens():
-    resultat = ResultatTest("pollution", "Pollution (PM2.5)", "j1", "soupcons", 30, -0.5, 0.001,
-                            p_holm=0.004, retenu=True)
+    resultat = ResultatTest("pollution", "j1", "soupcons", 30, -0.5, 0.001, p_holm=0.004, retenu=True)
     rapport = Rapport("analyse", 30, ["pollution"], resultats_soupcons=[resultat])
     conseils = generer_conseils(rapport)
     assert len(conseils) == 1
     assert "basses" in conseils[0].constat
     assert "limitez les efforts" not in conseils[0].texte
+    # Même règle en anglais : le sens réel est affiché, le conseil ne le contredit pas.
+    with utiliser_langue("en"):
+        conseil = generer_conseils(rapport)[0]
+    assert "low" in conseil.constat
+    assert "limit outdoor" not in conseil.texte
 
 
 # ------------------------------------------------------------ préparation

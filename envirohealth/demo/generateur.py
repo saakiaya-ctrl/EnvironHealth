@@ -16,12 +16,12 @@ import pandas as pd
 from .. import config
 from ..lieu import Lieu
 
-SCENARIOS = {
-    "declencheur": "Un déclencheur à trouver (PM2.5 de la veille)",
-    "aucun_lien": "Aucun lien (gêne au hasard)",
-}
+# Codes des scénarios ; libellés : t("scenario_declencheur"), t("scenario_aucun_lien").
+SCENARIOS = ("declencheur", "aucun_lien")
 
-LIEU_DEMO = Lieu(nom="Ville fictive", region="Démo", pays="Pays imaginaire", latitude=0.0, longitude=0.0)
+# Noms enregistrés sous forme de codes « @cle », traduits à l'affichage.
+LIEU_DEMO = Lieu(nom="@lieu_demo_nom", region="@lieu_demo_region", pays="@lieu_demo_pays",
+                 latitude=0.0, longitude=0.0)
 SOUPCONS_DEMO = ["pollution", "manque_sommeil", "air_froid"]
 GRAINES = {"declencheur": 7, "aucun_lien": 11}
 
@@ -94,7 +94,7 @@ def generer_demo(base, scenario: str = "declencheur", n_jours: int = config.NOTE
     for jour, gene, sommeil, activite in zip(dates[1:], genes, sommeils, activites):
         base.enregistrer_journal(jour, gene, str(sommeil), str(activite), LIEU_DEMO)
 
-    base.ajouter_trace("Démo", f"Données fictives générées : {SCENARIOS[scenario]}", {
-        "notes": n_jours, "journees_environnement": len(environnement),
+    base.ajouter_trace("demo", "trace_demo_generee", {
+        "scenario": scenario, "notes": n_jours, "journees_environnement": len(environnement),
         "soupcons": SOUPCONS_DEMO, "graine": GRAINES[scenario], "appel_api": False,
     })

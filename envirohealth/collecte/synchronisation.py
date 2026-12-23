@@ -28,7 +28,8 @@ def journees_manquantes(base) -> set[tuple[str, float, float]]:
 
 
 def synchroniser(base, trace=None) -> dict:
-    """Récupère les journées manquantes, groupées par lieu. Renvoie un résumé."""
+    """Récupère les journées manquantes, groupées par lieu. Renvoie un résumé
+    (les erreurs sont des CollecteErreur, traduites à l'affichage)."""
     trace = trace_ou_muette(trace)
     manquantes = journees_manquantes(base)
     resume = {"demandees": len(manquantes), "recues": 0, "erreurs": []}
@@ -41,20 +42,22 @@ def synchroniser(base, trace=None) -> dict:
 
     for (latitude, longitude), jours in par_lieu.items():
         debut, fin = date.fromisoformat(min(jours)), date.fromisoformat(max(jours))
-        trace.noter("Collecte", f"Appel Open-Meteo pour ({latitude}, {longitude})",
-                    {"du": debut.isoformat(), "au": fin.isoformat(), "jours_utiles": len(jours)})
+        trace.noter("collecte", "trace_appel_open_meteo",
+                    {"latitude": latitude, "longitude": longitude,
+                     "du": debut.isoformat(), "au": fin.isoformat(), "jours_utiles": len(jours)})
         try:
             journees = environnement_journalier(latitude, longitude, debut, fin)
         except CollecteErreur as erreur:
-            resume["erreurs"].append(str(erreur))
-            trace.noter("Collecte", "Échec de la récupération", {"erreur": str(erreur)})
+            resume["erreurs"].append(erreur)
+            trace.noter("collecte", "trace_echec_recuperation", {"erreur": erreur.vers_dict()})
             continue
         # On ne garde que les journées utiles (la période peut en contenir d'autres).
         journees = journees[journees["date"].isin(jours)]
         base.enregistrer_environnement(journees)
         resume["recues"] += len(journees)
         colonnes = ["pm25", "pm10", "pollen", "temp_min", "humidite", "uv"]
-        trace.noter("Collecte", f"Données reçues : {len(journees)} journée(s)", {
+        trace.noter("collecte", "trace_env_recu", {
+            "nombre": len(journees),
             "valeurs_manquantes": {c: int(journees[c].isna().sum()) for c in colonnes},
             "provisoires": int(journees["provisoire"].sum()),
         })

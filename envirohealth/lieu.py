@@ -4,6 +4,23 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
+from .langues import t
+
+# Les noms fixes (« Ma position », lieu de la démo) sont enregistrés sous forme de code
+# commençant par « @ », puis traduits à l'affichage : la base ne contient aucun texte traduit.
+PREFIXE_CODE = "@"
+ANCIENS_NOMS = {"Ma position": "lieu_ma_position"}   # bases créées avant les langues
+
+
+def traduire_nom(nom: str | None) -> str:
+    """Nom affichable : un code « @cle » est traduit, un nom de ville est gardé tel quel."""
+    nom = nom or ""
+    if nom.startswith(PREFIXE_CODE):
+        return t(nom[len(PREFIXE_CODE):])
+    if nom in ANCIENS_NOMS:
+        return t(ANCIENS_NOMS[nom])
+    return nom
+
 
 def arrondir(coordonnee: float) -> float:
     """Arrondit une coordonnée à 2 décimales (environ 1 km), pour la vie privée et le cache."""
@@ -28,7 +45,7 @@ class Lieu:
     @property
     def libelle(self) -> str:
         """Texte affiché : « Nom, Région, Pays »."""
-        morceaux = [m for m in (self.nom, self.region, self.pays) if m]
+        morceaux = [traduire_nom(m) for m in (self.nom, self.region, self.pays) if m]
         return ", ".join(morceaux)
 
     @property

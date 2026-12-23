@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import math
+from html import escape
 
 import pandas as pd
 import streamlit as st
@@ -10,15 +10,16 @@ import streamlit as st
 from .. import config
 from ..analyse.phases import Rapport, ResultatTest
 from ..collecte.synchronisation import journees_manquantes, synchroniser
-from .composants import afficher_niveaux_du_jour
+from ..langues import nombre, nombre_court, t
+from .composants import afficher_niveaux_du_jour, texte_erreur
 from .style import carte, html
 
 
 def _soupcons(rapport: Rapport) -> None:
     if rapport.soupcons:
-        st.markdown("**Vos soupçons :** " + " · ".join(config.FACTEURS[s].libelle for s in rapport.soupcons))
+        st.markdown(t("decl_soupcons", noms=" · ".join(config.FACTEURS[s].libelle for s in rapport.soupcons)))
     else:
-        st.markdown("**Vos soupçons :** aucun (tous les facteurs seront examinés après 30 notes).")
+        st.markdown(t("decl_sans_soupcon"))
 
 
 def _donnees_manquantes(base, trace) -> None:
@@ -27,12 +28,12 @@ def _donnees_manquantes(base, trace) -> None:
     if not manquantes:
         return
     with carte("manquantes"):
-        st.warning(f"Données d'environnement manquantes pour {len(manquantes)} journée(s).")
-        if st.button("Récupérer les données manquantes"):
-            with st.spinner("Appel à Open-Meteo…"):
+        st.warning(t("decl_manquantes", n=len(manquantes)))
+        if st.button(t("decl_recuperer")):
+            with st.spinner(t("decl_appel")):
                 resume = synchroniser(base, trace)
             if resume["erreurs"]:
-                st.error("Échec : " + " ; ".join(resume["erreurs"]))
+                st.error(t("decl_echec", erreurs=" ; ".join(texte_erreur(e) for e in resume["erreurs"])))
             else:
                 st.rerun()
 
@@ -45,102 +46,87 @@ def _niveaux(base, rapport: Rapport, est_demo: bool, trace, titre: str) -> None:
 
 def _vue_debut(base, rapport: Rapport, est_demo: bool, trace) -> None:
     with carte("attente"):
-        st.markdown("## Pas encore de déclencheur")
+        st.markdown(f"## {t('decl_pas_encore')}")
         if rapport.n_notes == 0:
-            st.write("Enregistrez votre première journée dans l'onglet Journal du soir pour commencer.")
+            st.write(t("decl_premiere_note"))
         else:
-            st.write(f"Encore {rapport.notes_avant_pistes} note(s) avant les premières pistes, "
-                     f"et {rapport.notes_avant_analyse} avant l'analyse.")
+            st.write(t("decl_compte_debut", pistes=rapport.notes_avant_pistes, analyse=rapport.notes_avant_analyse))
         st.progress(rapport.n_notes / config.NOTES_POUR_PISTES,
-                    text=f"{rapport.n_notes} note(s) sur {config.NOTES_POUR_PISTES}")
-        html('<p class="eh-muet">Avant 30 jours, l\'application ne conclut pas : '
-             "un lien trouvé trop tôt pourrait être dû au hasard.</p>")
+                    text=t("decl_progression", n=rapport.n_notes, total=config.NOTES_POUR_PISTES))
+        html(f'<p class="eh-muet">{escape(t("decl_trop_tot"))}</p>')
         _soupcons(rapport)
-    _niveaux(base, rapport, est_demo, trace, "Déclencheurs connus de l'asthme aujourd'hui")
+    _niveaux(base, rapport, est_demo, trace, t("decl_connus"))
 
 
 def _vue_pistes(base, rapport: Rapport, est_demo: bool, trace) -> None:
     with carte("attente"):
-        st.markdown("## Premières pistes")
-        st.write(f"Encore {rapport.notes_avant_analyse} note(s) avant l'analyse statistique. "
-                 "Les pistes ci-dessous ne concernent que vos soupçons et ne sont pas des conclusions.")
+        st.markdown(f"## {t('decl_pistes_titre')}")
+        st.write(t("decl_pistes_texte", n=rapport.notes_avant_analyse))
         st.progress(rapport.n_notes / config.NOTES_POUR_ANALYSE,
-                    text=f"{rapport.n_notes} notes sur {config.NOTES_POUR_ANALYSE}")
+                    text=t("decl_progression", n=rapport.n_notes, total=config.NOTES_POUR_ANALYSE))
         _soupcons(rapport)
     pistes = {p.facteur: p for p in rapport.pistes}
     for cle in rapport.soupcons:
         facteur = config.FACTEURS[cle]
         with carte(f"piste_{cle}"):
-            st.markdown(f"**{facteur.libelle}** &nbsp; :orange-badge[Confiance faible]")
+            st.markdown(f"**{facteur.libelle}** &nbsp; :orange-badge[{t('decl_confiance_faible')}]")
             piste = pistes.get(cle)
             if piste is None:
-                st.write("Pas encore assez de données pour ce facteur.")
+                st.write(t("decl_piste_vide"))
             elif not piste.nette:
-                st.write(f"Pas de tendance nette pour l'instant (ρ = {piste.rho:.2f}, {piste.n} jours).")
+                st.write(t("decl_piste_floue", rho=nombre(piste.rho, 2), n=piste.n))
             else:
-                st.write(f"{piste.sens} ({config.DECALAGES[piste.decalage]}) — ρ = {piste.rho:.2f}, {piste.n} jours.")
+                st.write(t("decl_piste", sens=piste.sens, moment=t(f"decalage_{piste.decalage}"),
+                           rho=nombre(piste.rho, 2), n=piste.n))
                 if piste.contraire_attendu:
-                    st.caption("Ce sens est l'inverse de celui attendu. Il est affiché tel qu'observé.")
-    _niveaux(base, rapport, est_demo, trace, "Niveaux du jour")
+                    st.caption(t("decl_piste_contraire"))
+    _niveaux(base, rapport, est_demo, trace, t("decl_niveaux"))
 
 
 def _tableau_resultats(resultats: list[ResultatTest]) -> pd.DataFrame:
-    def nombre(valeur, chiffres):
-        return "—" if valeur is None or (isinstance(valeur, float) and math.isnan(valeur)) else f"{valeur:.{chiffres}f}"
-
     return pd.DataFrame([{
-        "Facteur": r.libelle,
-        "Moment": config.DECALAGES[r.decalage],
-        "Jours": r.n,
-        "ρ (Spearman)": nombre(r.rho, 2),
-        "p brute": nombre(r.p_brute, 4) if r.teste else "—",
-        "p Holm": nombre(r.p_holm, 4) if r.teste else "—",
-        "Retenu": "Oui" if r.retenu else ("Non" if r.teste else "Non testé"),
-        "Sens observé": r.sens if r.teste else "Données insuffisantes",
+        t("decl_col_facteur"): r.libelle,
+        t("decl_col_moment"): t(f"decalage_{r.decalage}"),
+        t("decl_col_jours"): r.n,
+        t("decl_col_rho"): nombre(r.rho, 2),
+        t("decl_col_p_brute"): nombre(r.p_brute, 4) if r.teste else "—",
+        t("decl_col_p_holm"): nombre(r.p_holm, 4) if r.teste else "—",
+        t("decl_col_retenu"): t("oui") if r.retenu else (t("non") if r.teste else t("decl_non_teste")),
+        t("decl_col_sens"): r.sens if r.teste else t("decl_insuffisant"),
     } for r in resultats])
 
 
 def _vue_analyse(base, rapport: Rapport, est_demo: bool, trace) -> None:
     with carte("bilan"):
         if rapport.retenus:
-            st.markdown("## Vos déclencheurs")
-            st.write(f"Analyse sur {rapport.n_notes} notes.")
+            st.markdown(f"## {t('decl_vos_declencheurs')}")
+            st.write(t("decl_analyse_sur", n=rapport.n_notes))
             _soupcons(rapport)
         else:
-            st.markdown("## Aucun déclencheur fiable")
-            st.write(f"Analyse sur {rapport.n_notes} notes : aucun lien ne passe à la fois la correction "
-                     f"de Holm (p < {config.SEUIL_P}) et le seuil |ρ| ≥ {config.SEUIL_RHO}. "
-                     "Continuez à noter : plus de jours rendent l'analyse plus sensible.")
+            st.markdown(f"## {t('decl_aucun_fiable')}")
+            st.write(t("decl_aucun_texte", n=rapport.n_notes, seuil_p=nombre_court(config.SEUIL_P),
+                       seuil_rho=nombre_court(config.SEUIL_RHO)))
             _soupcons(rapport)
 
     for r in rapport.retenus:
         with carte(f"retenu_{r.facteur}_{r.decalage}"):
-            st.markdown(f"### {r.libelle} — {config.DECALAGES[r.decalage]}")
-            st.write(f"{r.sens}. ρ = {r.rho:.2f}, p corrigée (Holm) = {r.p_holm:.4f}, sur {r.n} jours.")
+            st.markdown(f"### {r.libelle} — {t(f'decalage_{r.decalage}')}")
+            st.write(t("decl_retenu", sens=r.sens, rho=nombre(r.rho, 2), p=nombre(r.p_holm, 4), n=r.n))
             if r.contraire_attendu:
-                st.warning("Ce lien va dans le sens inverse de celui attendu. "
-                           "Il est affiché tel qu'observé ; parlez-en à votre médecin.")
+                st.warning(t("decl_retenu_contraire"))
 
     with carte("tests"):
-        st.markdown("### 1. Vos soupçons (testés en premier)")
+        st.markdown(f"### {t('decl_tests_soupcons')}")
         if rapport.resultats_soupcons:
             st.dataframe(_tableau_resultats(rapport.resultats_soupcons), hide_index=True)
         else:
-            st.caption("Aucun soupçon choisi.")
-        st.markdown("### 2. Autres facteurs")
+            st.caption(t("decl_aucun_soupcon"))
+        st.markdown(f"### {t('decl_tests_autres')}")
         st.dataframe(_tableau_resultats(rapport.resultats_autres), hide_index=True)
-        with st.expander("Comment lire ces résultats ?"):
-            st.markdown(
-                "- **ρ (Spearman)** va de -1 à 1 : positif, la gêne monte avec le facteur ; négatif, elle baisse.\n"
-                "- Chaque facteur est testé **le jour même** et **la veille**.\n"
-                "- La **correction de Holm** tient compte du nombre de tests : elle est appliquée séparément "
-                "aux soupçons puis aux autres facteurs.\n"
-                f"- Un lien est **retenu** si p corrigée < {config.SEUIL_P} et |ρ| ≥ {config.SEUIL_RHO}.\n"
-                f"- Un test demande au moins {config.PAIRES_MIN_TEST} jours avec les deux valeurs "
-                "(la veille du sommeil ou de l'activité n'existe que si la veille a été notée).\n"
-                "- Un lien statistique n'est pas une preuve de cause."
-            )
-    _niveaux(base, rapport, est_demo, trace, "Niveaux du jour")
+        with st.expander(t("decl_lire")):
+            st.markdown(t("decl_lire_texte", seuil_p=nombre_court(config.SEUIL_P),
+                          seuil_rho=nombre_court(config.SEUIL_RHO), paires=config.PAIRES_MIN_TEST))
+    _niveaux(base, rapport, est_demo, trace, t("decl_niveaux"))
 
 
 def afficher(base, est_demo: bool, rapport: Rapport, trace) -> None:

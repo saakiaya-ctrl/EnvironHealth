@@ -11,7 +11,11 @@ URL_GEOCODAGE = "https://geocoding-api.open-meteo.com/v1/search"
 
 
 def rechercher_lieux(nom: str, nombre: int = 8, langue: str = "fr") -> list[Lieu]:
-    """Renvoie plusieurs lieux correspondant au nom saisi (nom, région, pays)."""
+    """Renvoie plusieurs lieux correspondant au nom saisi (nom, région, pays).
+
+    `langue` ("fr" ou "en") est transmise à l'API : les noms de villes, de régions et
+    de pays sont renvoyés dans cette langue.
+    """
     nom = (nom or "").strip()
     if len(nom) < 2:
         return []
@@ -24,7 +28,7 @@ def rechercher_lieux(nom: str, nombre: int = 8, langue: str = "fr") -> list[Lieu
         reponse.raise_for_status()
         donnees = reponse.json()
     except (requests.RequestException, ValueError) as erreur:
-        raise CollecteErreur(f"Recherche de lieu impossible : {erreur}") from erreur
+        raise CollecteErreur("erreur_geocodage", erreur) from erreur
 
     lieux = []
     for resultat in donnees.get("results", []) or []:
@@ -43,6 +47,7 @@ def rechercher_lieux(nom: str, nombre: int = 8, langue: str = "fr") -> list[Lieu
 def lieu_depuis_position(latitude: float, longitude: float) -> Lieu:
     """Crée un lieu à partir de la géolocalisation du navigateur.
 
-    Open-Meteo ne propose pas de géocodage inverse : le lieu est nommé « Ma position ».
+    Open-Meteo ne propose pas de géocodage inverse : le lieu est nommé « Ma position »
+    (code traduit à l'affichage).
     """
-    return Lieu(nom="Ma position", region="", pays="", latitude=latitude, longitude=longitude)
+    return Lieu(nom="@lieu_ma_position", region="", pays="", latitude=latitude, longitude=longitude)

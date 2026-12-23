@@ -45,7 +45,7 @@ def test_scenario_a_trouve_pm25_veille_apres_holm():
     conseils = generer_conseils(rapport)
     assert any(c.titre == "Pollution (PM2.5)" for c in conseils)
     # La décision est bien notée dans le suivi de l'IA.
-    assert (base.lire_trace()["etape"] == "Décision").any()
+    assert (base.lire_trace()["etape"] == "decision").any()
 
 
 def test_scenario_b_ne_trouve_rien():

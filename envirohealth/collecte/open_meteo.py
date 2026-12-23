@@ -31,7 +31,19 @@ VARIABLES_METEO = ["temperature_2m", "relative_humidity_2m"]
 
 
 class CollecteErreur(Exception):
-    """Erreur lors d'un appel à Open-Meteo."""
+    """Erreur lors d'un appel à Open-Meteo.
+
+    `cle` est le code du message (traduit à l'affichage), `detail` le texte technique.
+    """
+
+    def __init__(self, cle: str, detail="") -> None:
+        self.cle = cle
+        self.detail = str(detail)
+        super().__init__(f"{cle} : {self.detail}" if self.detail else cle)
+
+    def vers_dict(self) -> dict:
+        """Forme enregistrable (codes seulement) pour le suivi de l'IA."""
+        return {"cle": self.cle, "detail": self.detail}
 
 
 # ---------------------------------------------------------------------------
@@ -44,9 +56,9 @@ def _appeler(url: str, parametres: dict) -> dict:
         reponse = requests.get(url, params=parametres, timeout=DELAI_SECONDES)
         donnees = reponse.json()
     except (requests.RequestException, ValueError) as erreur:
-        raise CollecteErreur(f"Appel à Open-Meteo impossible : {erreur}") from erreur
+        raise CollecteErreur("erreur_appel", erreur) from erreur
     if reponse.status_code != 200 or donnees.get("error"):
-        raise CollecteErreur(f"Open-Meteo a refusé la requête : {donnees.get('reason', reponse.status_code)}")
+        raise CollecteErreur("erreur_refus", donnees.get("reason", reponse.status_code))
     return donnees
 
 
@@ -159,7 +171,7 @@ def niveaux_du_jour(latitude: float, longitude: float) -> tuple[str, dict]:
     jours = environnement_journalier(latitude, longitude, aujourd_hui - timedelta(days=1),
                                      aujourd_hui + timedelta(days=1))
     if jours.empty:
-        raise CollecteErreur("Aucune donnée reçue pour aujourd'hui.")
+        raise CollecteErreur("erreur_aucune_donnee")
     # La journée provisoire la plus ancienne est « aujourd'hui » au lieu demandé.
     en_cours = jours[jours["provisoire"] == 1]
     ligne = (en_cours.iloc[0] if not en_cours.empty else jours.iloc[-1])

@@ -11,6 +11,8 @@ from html import escape
 
 import streamlit as st
 
+from ..langues import date_affichee, t
+
 # Palette de la maquette.
 ENCRE = "#12303a"
 MUET = "#5b727a"
@@ -122,10 +124,6 @@ button[data-variant="segmented_control"][data-selected="true"] * {{ color: #fff 
 </style>
 """
 
-MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin",
-               "juil.", "août", "sept.", "oct.", "nov.", "déc."]
-JOURS_COURTS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
-
 
 def appliquer_style() -> None:
     """Charge les polices Google Fonts et le CSS de la maquette."""
@@ -146,16 +144,17 @@ def entete(lieu_libelle: str | None) -> None:
     ligne_lieu = f"<small>{escape(lieu_libelle)}</small>" if lieu_libelle else ""
     html(
         '<div class="eh-entete"><div class="eh-logo" aria-hidden="true">🫁</div><div>'
-        '<h1>EnviroHealth Analyst</h1><small>Trouvez ce qui déclenche vos crises</small>'
+        f'<h1>EnviroHealth Analyst</h1><small>{escape(t("app_sous_titre"))}</small>'
         f"{ligne_lieu}</div></div>"
     )
 
 
-def pied_de_page(avertissement: str) -> None:
+def pied_de_page() -> None:
+    """Source des données et avertissement médical, dans la langue choisie."""
     html(
-        '<div class="eh-pied">Données météo et qualité de l\'air : '
+        f'<div class="eh-pied">{escape(t("pied_source"))} '
         '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a><br>'
-        f"{escape(avertissement)}</div>"
+        f'{escape(t("avertissement_medical"))}</div>'
     )
 
 
@@ -177,7 +176,7 @@ def calendrier_html(genes_par_date: dict[str, int], aujourd_hui: date | None = N
     """Grille de 30 cases : couleur selon la gêne notée, case d'aujourd'hui entourée si elle est à remplir."""
     aujourd_hui = aujourd_hui or date.today()
     debut = debut_calendrier(list(genes_par_date), aujourd_hui)
-    morceaux = [f'<b class="eh-dh">{j}</b>' for j in JOURS_COURTS]
+    morceaux = [f'<b class="eh-dh">{escape(t(f"jour_{j}"))}</b>' for j in range(1, 8)]
     morceaux += ["<i></i>"] * debut.weekday()   # décalage pour commencer au bon jour de la semaine
     for i in range(30):
         jour = debut + timedelta(days=i)
@@ -187,14 +186,15 @@ def calendrier_html(genes_par_date: dict[str, int], aujourd_hui: date | None = N
             classes += f" eh-l{niveau}"
         elif jour == aujourd_hui:
             classes += " eh-auj"
-        etiquette = MOIS_COURTS[jour.month - 1] if (i == 0 or jour.day == 1) else ""
-        morceaux.append(f'<div class="{classes}" title="{jour:%d/%m/%Y}"><small>{etiquette}</small>{jour.day}</div>')
+        etiquette = escape(t(f"mois_{jour.month}")) if (i == 0 or jour.day == 1) else ""
+        morceaux.append(f'<div class="{classes}" title="{escape(date_affichee(jour))}">'
+                        f"<small>{etiquette}</small>{jour.day}</div>")
     legende = (
         '<div class="eh-leg">'
-        '<span><i class="eh-sw" style="background:#fff"></i>À venir</span>'
-        '<span><i class="eh-sw eh-l0"></i>Aucune gêne</span>'
-        '<span><i class="eh-sw eh-l1"></i>Légère</span>'
-        '<span><i class="eh-sw eh-l2"></i>Moyenne</span>'
-        '<span><i class="eh-sw eh-l3"></i>Forte</span></div>'
+        f'<span><i class="eh-sw" style="background:#fff"></i>{escape(t("legende_a_venir"))}</span>'
+        f'<span><i class="eh-sw eh-l0"></i>{escape(t("legende_aucune"))}</span>'
+        f'<span><i class="eh-sw eh-l1"></i>{escape(t("gene_legere"))}</span>'
+        f'<span><i class="eh-sw eh-l2"></i>{escape(t("gene_moyenne"))}</span>'
+        f'<span><i class="eh-sw eh-l3"></i>{escape(t("gene_forte"))}</span></div>'
     )
     return f'<div class="eh-cal">{"".join(morceaux)}</div>{legende}'

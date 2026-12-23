@@ -1,4 +1,10 @@
-"""Suivi de l'IA : chaque étape (données reçues, tests, résultats) est notée dans la base."""
+"""Suivi de l'IA : chaque étape (données reçues, tests, résultats) est notée dans la base.
+
+Seuls des codes sont enregistrés : l'étape ("analyse"), la clé du message
+("trace_test_spearman") et des détails faits de codes et de nombres
+({"facteur": "pollution", "decalage": "j1", "rho": 0.55}). L'onglet « Suivi de l'IA »
+les traduit dans la langue choisie au moment de l'affichage.
+"""
 
 from __future__ import annotations
 

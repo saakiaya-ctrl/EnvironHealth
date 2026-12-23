@@ -3,7 +3,18 @@
 
 Application web qui aide les personnes atteintes d'une maladie chronique à découvrir ce qui
 déclenche leurs symptômes. Cette version est consacrée à l'**asthme** : pollution, pollen, air
-froid, humidité, manque de sommeil, sport en extérieur.
+froid, humidité, manque de sommeil, sport en extérieur. L'interface est disponible en
+**français et en anglais** (sélecteur « FR | EN » en haut à droite).
+
+> **In English** — EnviroHealth Analyst is a Python web app (Streamlit) that helps people with
+> asthma find out what triggers their symptoms. Every evening, you record your breathing
+> discomfort, sleep and outdoor activity in about 20 seconds; the app adds the air quality,
+> pollen and weather of your town from the free [Open-Meteo](https://open-meteo.com/) API.
+> After 30 days, Spearman correlations with a Holm correction look for the factors that are
+> really linked to your symptoms. Advice is only given for links found in your own data, and
+> the app refuses to conclude when the evidence is not there. Every step is shown in the
+> “AI log” tab, and a demo mode with fictional data lets you try it without typing anything.
+> The interface is available in French and English. It does not replace medical advice.
 
 ![Journal du soir](captures/05_journal_saisie.png)
 
@@ -97,6 +108,12 @@ python -m pytest tests
    brutes et corrigées, décision).
 7. **Réglages** : changement de lieu à tout moment et effacement des données. Les soupçons sont
    fixés après la première note, car les choisir après avoir vu les données fausserait l'analyse.
+8. **Langues** : le sélecteur « FR | EN » en haut à droite change toute l'interface
+   immédiatement ; le choix est retrouvé au prochain lancement. La base ne contient que des codes
+   (`forte`, `j1`, `trace_test_spearman`…), traduits à l'affichage : les anciennes journées et le
+   Suivi de l'IA s'affichent dans la langue choisie. Les dates (23/12/2026 ou Dec 23, 2026), les
+   nombres (0,55 ou 0.55) et les noms de villes (paramètre `language` du géocodage) suivent aussi
+   la langue.
 
 ## Organisation du code
 
@@ -106,6 +123,7 @@ app.py                      Point d'entrée Streamlit
 captures/                   Captures d'écran de l'application
 envirohealth/
   config.py                 Facteurs, seuils, paramètres statistiques, modes
+  langues.py                Traductions français / anglais, t("cle"), formats des dates et nombres
   lieu.py                   Lieu (nom, région, pays, coordonnées arrondies)
   stockage/base.py          SQLite : profil, journal, environnement, trace_ia
   collecte/geocodage.py     Recherche de ville (géocodage Open-Meteo)

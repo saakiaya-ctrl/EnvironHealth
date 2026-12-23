@@ -12,6 +12,7 @@ from .. import config
 from ..analyse.niveaux import cases_air, evaluer_niveaux
 from ..collecte.geocodage import lieu_depuis_position, rechercher_lieux
 from ..collecte.open_meteo import CollecteErreur, niveaux_du_jour, verifier_disponibilite
+from ..langues import date_affichee, existe, langue_courante, nombre_court, t
 from ..lieu import Lieu
 
 # ---------------------------------------------------------------------------
@@ -19,13 +20,23 @@ from ..lieu import Lieu
 # ---------------------------------------------------------------------------
 
 
-def message_differe(texte: str, genre: str = "success") -> None:
-    st.session_state.setdefault("messages_differes", []).append((genre, texte))
+def message_differe(cle: str, genre: str = "success", **parametres) -> None:
+    """Message affiché après st.rerun(). On garde la clé : il est traduit au moment de l'affichage."""
+    st.session_state.setdefault("messages_differes", []).append((genre, cle, parametres))
 
 
 def afficher_messages_differes() -> None:
-    for genre, texte in st.session_state.pop("messages_differes", []):
-        getattr(st, genre)(texte)
+    for genre, cle, parametres in st.session_state.pop("messages_differes", []):
+        getattr(st, genre)(t(cle, **{k: v() if callable(v) else v for k, v in parametres.items()}))
+
+
+def texte_erreur(erreur) -> str:
+    """Message traduit d'une CollecteErreur (code + détail technique)."""
+    if isinstance(erreur, dict):
+        cle, detail = erreur.get("cle", ""), erreur.get("detail", "")
+    else:
+        cle, detail = getattr(erreur, "cle", ""), getattr(erreur, "detail", str(erreur))
+    return t(cle, detail=detail) if existe(cle) else str(detail or cle)
 
 
 # ---------------------------------------------------------------------------
@@ -39,27 +50,28 @@ def facteur_disponible(cle: str, disponibilite: dict | None) -> bool:
     return variable is None or (disponibilite or {}).get(variable, True)
 
 
+VARIABLES = ("pm25", "pm10", "pollen", "uv", "temperature", "humidite")
+
+
 def resume_disponibilite(disponibilite: dict | None) -> str:
-    noms = {"pm25": "PM2.5", "pm10": "PM10", "pollen": "pollen", "uv": "indice UV",
-            "temperature": "température", "humidite": "humidité"}
     if not disponibilite:
-        return "Disponibilité inconnue."
-    presentes = [noms[k] for k, v in disponibilite.items() if v and k in noms]
-    absentes = [noms[k] for k, v in disponibilite.items() if not v and k in noms]
-    texte = "Disponibles : " + (", ".join(presentes) or "aucune")
+        return t("dispo_inconnue")
+    presentes = [t(f"variable_{k}") for k, v in disponibilite.items() if v and k in VARIABLES]
+    absentes = [t(f"variable_{k}") for k, v in disponibilite.items() if not v and k in VARIABLES]
+    texte = t("dispo_presentes", noms=", ".join(presentes) or t("aucune"))
     if absentes:
-        texte += " · Indisponibles : " + ", ".join(absentes)
+        texte += t("dispo_absentes", noms=", ".join(absentes))
     return texte
 
 
 def choix_soupcons(options: list[str], defaut: list[str], cle: str) -> list[str] | None:
     """Pastilles à choix multiple. Renvoie None (et un message) au-delà de 3 soupçons."""
     choisis = st.pills(
-        f"Choisissez jusqu'à {config.SOUPCONS_MAX} soupçons (facultatif)", options,
+        t("soupcons_choix", maximum=config.SOUPCONS_MAX), options,
         selection_mode="multi", default=defaut, format_func=lambda c: config.FACTEURS[c].libelle, key=cle,
     ) or []
     if len(choisis) > config.SOUPCONS_MAX:
-        st.error(f"{config.SOUPCONS_MAX} soupçons au maximum : retirez-en {len(choisis) - config.SOUPCONS_MAX}.")
+        st.error(t("soupcons_trop", maximum=config.SOUPCONS_MAX, surplus=len(choisis) - config.SOUPCONS_MAX))
         return None
     return list(choisis)
 
@@ -70,8 +82,9 @@ def choix_soupcons(options: list[str], defaut: list[str], cle: str) -> list[str]
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _rechercher(nom: str) -> list[dict]:
-    return [lieu.vers_dict() for lieu in rechercher_lieux(nom)]
+def _rechercher(nom: str, langue: str) -> list[dict]:
+    """Noms de villes, régions et pays dans la langue choisie (paramètre language de l'API)."""
+    return [lieu.vers_dict() for lieu in rechercher_lieux(nom, langue=langue)]
 
 
 def selecteur_lieu(prefixe: str) -> Lieu | None:
@@ -80,75 +93,75 @@ def selecteur_lieu(prefixe: str) -> Lieu | None:
     Renvoie le lieu choisi, ou None tant que l'utilisateur n'a pas validé.
     """
     choisi = None
-    nom = st.text_input("Rechercher une ville", key=f"{prefixe}_recherche",
-                        placeholder="ex. : Lyon, Casablanca, Montréal…")
+    nom = st.text_input(t("lieu_recherche"), key=f"{prefixe}_recherche", placeholder=t("lieu_exemple"))
     if nom and len(nom.strip()) >= 2:
         try:
-            resultats = _rechercher(nom.strip())
+            resultats = _rechercher(nom.strip(), langue_courante())
         except CollecteErreur as erreur:
-            st.error(str(erreur))
+            st.error(texte_erreur(erreur))
             resultats = []
         if not resultats:
-            st.warning("Aucun lieu trouvé. Vérifiez l'orthographe ou essayez un nom plus court.")
+            st.warning(t("lieu_aucun_resultat"))
         else:
             lieux = [Lieu.depuis_dict(r) for r in resultats]
             indice = st.pills(
-                "Résultats", range(len(lieux)), key=f"{prefixe}_resultat",
+                t("lieu_resultats"), range(len(lieux)), key=f"{prefixe}_resultat",
                 format_func=lambda i: lieux[i].libelle,
             )
             if indice is not None:
-                st.caption(f"Coordonnées : {lieux[indice].latitude}, {lieux[indice].longitude}")
-            if st.button("Choisir ce lieu", key=f"{prefixe}_valider", type="primary",
+                st.caption(t("lieu_coordonnees", latitude=nombre_court(lieux[indice].latitude),
+                             longitude=nombre_court(lieux[indice].longitude)))
+            if st.button(t("lieu_choisir"), key=f"{prefixe}_valider", type="primary",
                          disabled=indice is None):
                 choisi = lieux[indice]
 
-    with st.expander("Ou utiliser ma position (facultatif)"):
+    with st.expander(t("lieu_position_titre")):
         try:
             from streamlit_geolocation import streamlit_geolocation
         except ImportError:
-            st.caption("Le paquet streamlit-geolocation n'est pas installé : utilisez la recherche.")
+            st.caption(t("lieu_position_absent"))
         else:
-            st.caption("Cliquez sur l'icône puis autorisez l'accès à votre position. "
-                       "Si vous refusez, utilisez simplement la recherche ci-dessus.")
+            st.caption(t("lieu_position_aide"))
             position = streamlit_geolocation() or {}
             latitude, longitude = position.get("latitude"), position.get("longitude")
             if latitude is not None and longitude is not None:
                 lieu_position = lieu_depuis_position(latitude, longitude)
-                st.write(f"Position détectée (arrondie) : {lieu_position.latitude}, {lieu_position.longitude}")
-                if st.button("Utiliser cette position", key=f"{prefixe}_position"):
+                st.write(t("lieu_position_detectee", latitude=nombre_court(lieu_position.latitude),
+                           longitude=nombre_court(lieu_position.longitude)))
+                if st.button(t("lieu_position_utiliser"), key=f"{prefixe}_position"):
                     choisi = lieu_position
             elif position.get("error"):
-                st.info("Position refusée ou indisponible : utilisez la recherche ci-dessus.")
+                st.info(t("lieu_position_refusee"))
     return choisi
 
 
 def appliquer_lieu(base, lieu: Lieu, trace) -> bool:
     """Vérifie les variables disponibles pour le lieu, puis l'enregistre comme lieu actuel."""
     try:
-        with st.spinner("Vérification des données disponibles pour ce lieu…"):
+        with st.spinner(t("lieu_verification")):
             disponibilite = verifier_disponibilite(lieu.latitude, lieu.longitude)
     except CollecteErreur as erreur:
-        st.error(f"Impossible de vérifier ce lieu : {erreur}")
-        trace.noter("Collecte", "Échec de la vérification du lieu", {"lieu": lieu.libelle, "erreur": str(erreur)})
+        st.error(t("lieu_verification_echec", erreur=texte_erreur(erreur)))
+        trace.noter("collecte", "trace_echec_verification", {"lieu": lieu.vers_dict(), "erreur": erreur.vers_dict()})
         return False
 
     base.ecrire_profil("lieu", lieu.vers_dict())
     base.ecrire_profil("disponibilite", disponibilite)
-    trace.noter("Réglages", f"Lieu choisi : {lieu.libelle}",
-                {"latitude": lieu.latitude, "longitude": lieu.longitude, "disponibilite": disponibilite})
-    message_differe(f"Lieu enregistré : {lieu.libelle}. {resume_disponibilite(disponibilite)}")
+    trace.noter("reglages", "trace_lieu_choisi", {"lieu": lieu.vers_dict(), "disponibilite": disponibilite})
+    # Paramètres calculés à l'affichage : le message suit la langue choisie à ce moment-là.
+    message_differe("lieu_enregistre", lieu=lambda: lieu.libelle,
+                    disponibilite=lambda: resume_disponibilite(disponibilite))
 
     # Un soupçon dont la variable n'existe pas pour ce lieu est retiré.
     soupcons = base.lire_profil("soupcons", [])
     retires = [s for s in soupcons if not facteur_disponible(s, disponibilite)]
     if retires:
         base.ecrire_profil("soupcons", [s for s in soupcons if s not in retires])
-        noms = ", ".join(config.FACTEURS[s].libelle for s in retires)
-        trace.noter("Réglages", "Soupçon(s) retiré(s) : donnée indisponible pour ce lieu", {"retires": noms})
-        message_differe(f"{noms} n'est pas mesuré pour ce lieu : retiré de vos soupçons.", "warning")
+        trace.noter("reglages", "trace_soupcons_retires", {"retires": retires})
+        message_differe("lieu_soupcon_retire", "warning",
+                        noms=lambda: ", ".join(config.FACTEURS[s].libelle for s in retires))
     elif not disponibilite.get("pollen"):
-        message_differe("Le pollen n'est pas mesuré pour ce lieu (Open-Meteo ne le fournit qu'en Europe) : "
-                        "il ne peut pas être choisi comme soupçon.", "info")
+        message_differe("lieu_pas_de_pollen", "info")
     return True
 
 
@@ -161,8 +174,9 @@ def appliquer_lieu(base, lieu: Lieu, trace) -> bool:
 def _niveaux_en_ligne(latitude: float, longitude: float, _trace) -> tuple[str, dict]:
     """Niveaux du jour (mis en cache 30 min) ; la trace n'est écrite qu'au vrai appel."""
     jour, valeurs = niveaux_du_jour(latitude, longitude)
-    _trace.noter("Collecte", f"Niveaux du jour reçus pour ({latitude}, {longitude})",
-                 {"date_locale": jour, **{k: valeurs.get(k) for k in config.SEUILS}})
+    _trace.noter("collecte", "trace_niveaux_du_jour",
+                 {"latitude": latitude, "longitude": longitude, "date_locale": jour,
+                  "valeurs": {k: valeurs.get(k) for k in config.SEUILS}})
     return jour, valeurs
 
 
@@ -180,7 +194,7 @@ def valeurs_du_jour(base, est_demo: bool, trace) -> tuple[str, dict] | None:
     try:
         return _niveaux_en_ligne(lieu.latitude, lieu.longitude, trace)
     except CollecteErreur as erreur:
-        st.warning(f"Niveaux du jour indisponibles : {erreur}")
+        st.warning(t("niveaux_indisponibles", erreur=texte_erreur(erreur)))
         return None
 
 
@@ -188,18 +202,16 @@ def afficher_niveaux_du_jour(base, est_demo: bool, soupcons: list[str], trace) -
     """Tableau des déclencheurs connus de l'asthme, avec le niveau du jour et le seuil."""
     lieu = base.lieu_actuel()
     if lieu is None:
-        st.info("Choisissez un lieu dans Réglages pour voir les niveaux du jour.")
+        st.info(t("niveaux_choisir_lieu"))
         return
     du_jour = valeurs_du_jour(base, est_demo, trace)
     if du_jour is None:
         return
     jour, valeurs = du_jour
-    st.markdown(f"**Niveaux du {pd.to_datetime(jour).strftime('%d/%m/%Y')} — {lieu.libelle}**")
+    st.markdown(f"**{t('niveaux_titre_tableau', date=date_affichee(jour), lieu=lieu.libelle)}**")
     lignes = evaluer_niveaux(valeurs, soupcons, base.lire_profil("disponibilite"))
     st.dataframe(pd.DataFrame(lignes), hide_index=True)
-    st.caption("⭐ = un de vos soupçons. « OMS » : valeurs guides de l'OMS 2021. "
-               "« Repère » : pas de seuil OMS, valeur indicative. Les PM10 sont affichées mais "
-               "seules les PM2.5 sont testées. Les valeurs du jour en cours incluent des prévisions.")
+    st.caption(t("niveaux_legende"))
 
 
 def air_aujourdhui(base, est_demo: bool) -> None:
@@ -209,13 +221,12 @@ def air_aujourdhui(base, est_demo: bool) -> None:
     """
     lieu = base.lieu_actuel()
     if lieu is None:
-        st.caption("Choisissez d'abord un lieu.")
+        st.caption(t("air_choisir_lieu"))
         return
     limite = (date.today() + timedelta(days=1)).isoformat()   # tolérance de fuseau horaire
     valeurs = base.environnement_recent(lieu.latitude, lieu.longitude, limite)
     if valeurs is None:
-        st.caption("Aucune donnée enregistrée pour ce lieu. Elles apparaîtront après "
-                   "votre première journée notée.")
+        st.caption(t("air_aucune_donnee"))
         return
 
     tuiles = []
@@ -227,15 +238,15 @@ def air_aujourdhui(base, est_demo: bool) -> None:
         )
     st.markdown(f'<div class="eh-air">{"".join(tuiles)}</div>', unsafe_allow_html=True)
 
-    jour = pd.to_datetime(valeurs["date"]).strftime("%d/%m/%Y")
+    jour = date_affichee(valeurs["date"])
     if est_demo:
-        detail = f"Dernier jour fictif, {jour}. Données fictives"
+        detail = t("air_demo", date=jour)
     elif valeurs.get("provisoire"):
-        detail = f"Journée du {jour} en cours (mesures et prévisions). Source : Open-Meteo"
+        detail = t("air_en_cours", date=jour)
     else:
-        detail = f"Journée du {jour}. Source : Open-Meteo"
+        detail = t("air_jour", date=jour)
     st.markdown(
-        f'<p class="eh-muet" style="margin:10px 0 0">{escape(lieu.libelle)} · {detail}. '
-        "Orange : au-dessus d'un seuil OMS (PM, UV) ou d'un repère (température, humidité, pollen).</p>",
+        f'<p class="eh-muet" style="margin:10px 0 0">{escape(lieu.libelle)} · {escape(detail)}. '
+        f'{escape(t("air_legende"))}</p>',
         unsafe_allow_html=True,
     )

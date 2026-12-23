@@ -6,8 +6,8 @@
 - Mode "demo"  : seul le mode démo est proposé.
 La démo utilise toujours sa propre base en mémoire : elle ne touche jamais aux vraies données.
 
-Il n'y a pas de barre latérale : le choix « Mes données / Mode démo » est en haut à droite,
-le lieu est affiché sous le titre.
+Il n'y a pas de barre latérale : le choix de la langue (FR | EN) et le choix
+« Mes données / Mode démo » sont en haut à droite, le lieu est affiché sous le titre.
 """
 
 from __future__ import annotations
@@ -16,11 +16,10 @@ import streamlit as st
 
 from .. import config
 from ..analyse.trace import Trace
-from ..demo import generer_demo
+from ..demo import SCENARIOS, generer_demo
+from ..langues import CLE_SESSION, LANGUE_PAR_DEFAUT, LANGUES, t
 from ..stockage import Base
 from .style import entete
-
-SCENARIOS_COURTS = {"declencheur": "Déclencheur trouvé", "aucun_lien": "Aucun lien"}
 
 
 def _base_personnelle(mode_app: str) -> Base:
@@ -40,24 +39,55 @@ def _base_demo(scenario: str) -> Base:
     return base
 
 
+# ---------------------------------------------------------------------------
+# Langue : gardée dans st.session_state et dans le profil (retrouvée au prochain lancement)
+# ---------------------------------------------------------------------------
+
+def _initialiser_langue(mode_app: str) -> None:
+    """Au début de la session, reprend la langue enregistrée dans le profil (français par défaut)."""
+    if CLE_SESSION in st.session_state:
+        return
+    langue = LANGUE_PAR_DEFAUT
+    if mode_app != "demo":   # en mode vitrine, aucune base personnelle n'est ouverte
+        langue = _base_personnelle(mode_app).lire_profil("langue", LANGUE_PAR_DEFAUT)
+    st.session_state[CLE_SESSION] = langue if langue in LANGUES else LANGUE_PAR_DEFAUT
+
+
+def _enregistrer_langue(mode_app: str) -> None:
+    """Rappel du sélecteur : la nouvelle langue est enregistrée dans le profil."""
+    if mode_app != "demo":
+        _base_personnelle(mode_app).ecrire_profil("langue", st.session_state[CLE_SESSION])
+
+
 def barre_superieure(mode_app: str) -> tuple[Base, bool]:
-    """En-tête (titre + lieu) à gauche, choix des données à droite. Renvoie (base, est_demo)."""
+    """En-tête (titre + lieu) à gauche ; langue et choix des données à droite. Renvoie (base, est_demo)."""
+    _initialiser_langue(mode_app)
     gauche, droite = st.columns([3, 2], vertical_alignment="center")
 
-    with droite, st.container(horizontal_alignment="right"):
-        if mode_app == "demo":
-            est_demo = True
-        else:
-            choix = st.segmented_control(
-                "Données", ["Mes données", "Mode démo"], default="Mes données", required=True,
-                key="choix_donnees", label_visibility="collapsed",
+    with droite:
+        # Sélecteur de langue sur sa propre ligne, visible à tout moment (premier lancement compris),
+        # à la même place dans les deux langues ; le changement s'applique immédiatement.
+        with st.container(horizontal=True, horizontal_alignment="right"):
+            st.segmented_control(
+                t("langue"), list(LANGUES), format_func=LANGUES.get, required=True,
+                key=CLE_SESSION, label_visibility="collapsed",
+                on_change=_enregistrer_langue, args=(mode_app,),
             )
-            est_demo = choix == "Mode démo"
+        with st.container(horizontal=True, horizontal_alignment="right"):
+            if mode_app == "demo":
+                est_demo = True
+            else:
+                choix = st.segmented_control(
+                    t("donnees"), ["perso", "demo"], format_func=lambda c: t(f"donnees_{c}"),
+                    default="perso", required=True, key="choix_donnees", label_visibility="collapsed",
+                )
+                est_demo = choix == "demo"
         if est_demo:
-            scenario = st.segmented_control(
-                "Scénario de démonstration", list(SCENARIOS_COURTS), format_func=SCENARIOS_COURTS.get,
-                default="declencheur", required=True, key="scenario_demo", label_visibility="collapsed",
-            )
+            with st.container(horizontal_alignment="right"):
+                scenario = st.segmented_control(
+                    t("scenario_choix"), list(SCENARIOS), format_func=lambda c: t(f"scenario_court_{c}"),
+                    default="declencheur", required=True, key="scenario_demo", label_visibility="collapsed",
+                )
             base = _base_demo(scenario)
         else:
             base = _base_personnelle(mode_app)
@@ -67,10 +97,9 @@ def barre_superieure(mode_app: str) -> tuple[Base, bool]:
         entete(lieu.libelle if lieu else None)
 
     if est_demo:
-        st.caption("Mode démo : 30 jours fictifs, générés sans appel à l'API. "
-                   "Vos vraies données ne sont pas modifiées.")
+        st.caption(t("demo_bandeau"))
     elif mode_app == "cloud":
-        st.warning("Version en ligne : vos notes restent dans cette session et seront perdues à sa fermeture.")
+        st.warning(t("cloud_bandeau"))
     return base, est_demo
 
 
