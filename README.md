@@ -1,5 +1,6 @@
 # EnviroHealth Analyst
 ![Langage principal](https://img.shields.io/github/languages/top/saakiaya-ctrl/EnvironHealth)
+
 Application web qui aide les personnes atteintes d'une maladie chronique à découvrir ce qui
 déclenche leurs symptômes. Cette version est consacrée à l'**asthme** : pollution, pollen, air
 froid, humidité, manque de sommeil, sport en extérieur.
@@ -41,8 +42,8 @@ ne modifiez jamais votre traitement sans votre médecin.
 Il faut Python 3.10 ou plus récent.
 
 ```bash
-git clone https://github.com/saakiaya-ctrl/envirohealth-analyst.git
-cd envirohealth-analyst
+git clone https://github.com/saakiaya-ctrl/EnvironHealth.git
+cd EnvironHealth
 python -m venv .venv
 # Windows : .venv\Scripts\activate      macOS / Linux : source .venv/bin/activate
 pip install -r requirements.txt
