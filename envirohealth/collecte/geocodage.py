@@ -10,7 +10,7 @@ from .open_meteo import DELAI_SECONDES, CollecteErreur
 URL_GEOCODAGE = "https://geocoding-api.open-meteo.com/v1/search"
 
 
-def rechercher_lieux(nom: str, nombre: int = 8, langue: str = "fr") -> list[Lieu]:
+def rechercher_lieux(nom: str, nombre: int = 8, langue: str = "en") -> list[Lieu]:
     """Renvoie plusieurs lieux correspondant au nom saisi (nom, région, pays).
 
     `langue` ("fr" ou "en") est transmise à l'API : les noms de villes, de régions et

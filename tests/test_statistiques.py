@@ -66,17 +66,22 @@ def test_phases():
 
 def test_sens_reel_et_contraire():
     # Air froid : rho négatif = gêne plus forte quand il fait froid (sens attendu).
-    assert "plus froid" in phrase_sens("air_froid", -0.5)
+    assert "colder" in phrase_sens("air_froid", -0.5)   # anglais : langue par défaut
+    with utiliser_langue("fr"):
+        assert "plus froid" in phrase_sens("air_froid", -0.5)
     assert not est_contraire("air_froid", -0.5)
     # Pollution avec rho négatif : sens contraire, affiché tel quel.
-    assert "basses" in phrase_sens("pollution", -0.4)
+    assert "low" in phrase_sens("pollution", -0.4)
+    with utiliser_langue("fr"):
+        assert "basses" in phrase_sens("pollution", -0.4)
     assert est_contraire("pollution", -0.4)
 
 
 def test_conseil_ne_contredit_pas_le_sens():
     resultat = ResultatTest("pollution", "j1", "soupcons", 30, -0.5, 0.001, p_holm=0.004, retenu=True)
     rapport = Rapport("analyse", 30, ["pollution"], resultats_soupcons=[resultat])
-    conseils = generer_conseils(rapport)
+    with utiliser_langue("fr"):
+        conseils = generer_conseils(rapport)
     assert len(conseils) == 1
     assert "basses" in conseils[0].constat
     assert "limitez les efforts" not in conseils[0].texte

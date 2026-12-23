@@ -5,15 +5,24 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from envirohealth.analyse.niveaux import cases_air, evaluer_niveaux, niveau_uv  # noqa: E402
 from envirohealth.demo import generer_demo  # noqa: E402
+from envirohealth.langues import utiliser_langue  # noqa: E402
 from envirohealth.stockage import Base  # noqa: E402
 
 VALEURS_CALMES = {"pm10": 20, "pm25": 8, "temp_min": 12, "temp_max": 19,
                   "humidite": 55, "uv": 3, "pollen": 10}
+
+
+@pytest.fixture(autouse=True)
+def en_francais():
+    """Ces tests vérifient les libellés français (l'anglais est la langue par défaut)."""
+    with utiliser_langue("fr"):
+        yield
 
 
 def _par_nom(cases):

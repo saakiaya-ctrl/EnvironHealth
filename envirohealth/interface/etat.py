@@ -43,14 +43,34 @@ def _base_demo(scenario: str) -> Base:
 # Langue : gardée dans st.session_state et dans le profil (retrouvée au prochain lancement)
 # ---------------------------------------------------------------------------
 
+# Langue des profils créés quand l'application n'existait qu'en français.
+LANGUE_ANCIENS_PROFILS = "fr"
+
+
+def langue_du_profil(base: Base) -> str:
+    """Langue à utiliser pour ce profil.
+
+    - langue enregistrée (choisie avec le sélecteur) : elle est gardée ;
+    - profil déjà configuré sans langue enregistrée : il date de la version française,
+      la personne garde donc le français ;
+    - nouvel utilisateur : langue par défaut (anglais).
+    """
+    langue = base.lire_profil("langue")
+    if langue in LANGUES:
+        return langue
+    if base.lire_profil("configuration_terminee", False):
+        return LANGUE_ANCIENS_PROFILS
+    return LANGUE_PAR_DEFAUT
+
+
 def _initialiser_langue(mode_app: str) -> None:
-    """Au début de la session, reprend la langue enregistrée dans le profil (français par défaut)."""
+    """Au début de la session, reprend la langue du profil (anglais pour un nouvel utilisateur)."""
     if CLE_SESSION in st.session_state:
         return
-    langue = LANGUE_PAR_DEFAUT
-    if mode_app != "demo":   # en mode vitrine, aucune base personnelle n'est ouverte
-        langue = _base_personnelle(mode_app).lire_profil("langue", LANGUE_PAR_DEFAUT)
-    st.session_state[CLE_SESSION] = langue if langue in LANGUES else LANGUE_PAR_DEFAUT
+    langue = LANGUE_PAR_DEFAUT   # mode vitrine (démo seule) : aucune base personnelle n'est ouverte
+    if mode_app != "demo":
+        langue = langue_du_profil(_base_personnelle(mode_app))
+    st.session_state[CLE_SESSION] = langue
 
 
 def _enregistrer_langue(mode_app: str) -> None:

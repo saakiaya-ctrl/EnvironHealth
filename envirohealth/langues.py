@@ -5,7 +5,8 @@ que des codes (« forte », « j1 », « trace_test_spearman »…) : un texte e
 au moment de l'affichage, dans la langue choisie à ce moment-là.
 
 La langue active est lue dans st.session_state (une valeur par session) ; hors de
-Streamlit (tests, scripts), c'est le français, sauf avec `utiliser_langue("en")`.
+Streamlit (tests, scripts), c'est la langue par défaut (anglais), sauf avec
+`utiliser_langue("fr")`.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from contextvars import ContextVar
 from datetime import date, datetime
 
 LANGUES = {"fr": "FR", "en": "EN"}
-LANGUE_PAR_DEFAUT = "fr"
+LANGUE_PAR_DEFAUT = "en"   # tout nouvel utilisateur commence en anglais
 CLE_SESSION = "langue"
 
 _langue_forcee: ContextVar[str | None] = ContextVar("langue_forcee", default=None)
@@ -672,7 +673,7 @@ TRADUCTIONS: dict[str, dict[str, str]] = {
 # ---------------------------------------------------------------------------
 
 def langue_courante() -> str:
-    """Langue de la session Streamlit en cours ; le français hors de Streamlit."""
+    """Langue de la session Streamlit en cours ; la langue par défaut hors de Streamlit."""
     forcee = _langue_forcee.get()
     if forcee:
         return forcee

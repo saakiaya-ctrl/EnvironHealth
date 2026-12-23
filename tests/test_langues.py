@@ -18,8 +18,9 @@ from envirohealth.demo import SCENARIOS, generer_demo  # noqa: E402
 from envirohealth.demo.generateur import LIEU_DEMO  # noqa: E402
 from envirohealth.interface.composants import VARIABLES  # noqa: E402
 from envirohealth.interface.suivi_ia import ligne_lisible  # noqa: E402
+from envirohealth.interface.etat import langue_du_profil  # noqa: E402
 from envirohealth.langues import (  # noqa: E402
-    LANGUES, TRADUCTIONS, date_affichee, date_heure_affichee, existe, nombre, nombre_court, t,
+    LANGUE_PAR_DEFAUT, LANGUES, TRADUCTIONS, langue_courante, date_affichee, date_heure_affichee, existe, nombre, nombre_court, t,
     utiliser_langue,
 )
 from envirohealth.stockage import Base  # noqa: E402
@@ -98,9 +99,31 @@ def test_formats_de_date_et_de_nombre():
 def test_t_remplace_les_parametres_et_suit_la_langue():
     assert t("decl_analyse_sur", "fr", n=30) == "Analyse sur 30 notes."
     assert t("decl_analyse_sur", "en", n=30) == "Analysis of 30 notes."
-    with utiliser_langue("en"):
-        assert config.FACTEURS["air_froid"].libelle == "Cold air (minimum temperature)"
-    assert config.FACTEURS["air_froid"].libelle == "Air froid (température minimale)"
+    assert config.FACTEURS["air_froid"].libelle == "Cold air (minimum temperature)"   # défaut : anglais
+    with utiliser_langue("fr"):
+        assert config.FACTEURS["air_froid"].libelle == "Air froid (température minimale)"
+
+
+# ------------------------------------------------------------ langue par défaut
+def test_anglais_par_defaut():
+    assert LANGUE_PAR_DEFAUT == "en"
+    assert langue_courante() == "en"
+    assert list(LANGUES) == ["fr", "en"]   # le sélecteur affiche « FR | EN »
+
+
+def test_langue_du_profil():
+    # Nouvel utilisateur : anglais.
+    base = Base(":memory:")
+    assert langue_du_profil(base) == "en"
+    # Choix enregistré avec le sélecteur : il est gardé.
+    base.ecrire_profil("langue", "fr")
+    assert langue_du_profil(base) == "fr"
+    base.ecrire_profil("langue", "en")
+    assert langue_du_profil(base) == "en"
+    # Profil créé quand l'application n'existait qu'en français : il garde le français.
+    ancien = Base(":memory:")
+    ancien.ecrire_profil("configuration_terminee", True)
+    assert langue_du_profil(ancien) == "fr"
 
 
 # ------------------------------------------------------------ base : des codes, jamais du texte traduit
@@ -118,9 +141,9 @@ def test_journal_ne_contient_que_des_codes(base_demo):
     assert set(journal["sommeil"]) <= set(config.SOMMEIL)
     assert set(journal["activite"]) <= set(config.ACTIVITE)
     assert set(journal["lieu_nom"]) == {LIEU_DEMO.nom} and LIEU_DEMO.nom.startswith("@")
-    with utiliser_langue("en"):
-        assert base_demo.lieu_actuel().libelle == "Fictional town, Demo, Imaginary country"
-    assert base_demo.lieu_actuel().libelle == "Ville fictive, Démo, Pays imaginaire"
+    assert base_demo.lieu_actuel().libelle == "Fictional town, Demo, Imaginary country"
+    with utiliser_langue("fr"):
+        assert base_demo.lieu_actuel().libelle == "Ville fictive, Démo, Pays imaginaire"
 
 
 def test_suivi_ne_contient_que_des_codes(base_demo):
@@ -145,7 +168,7 @@ def test_suivi_affiche_dans_les_deux_langues(base_demo):
 
 
 def test_ancienne_ligne_du_suivi_reste_lisible():
-    etape, message, details = ligne_lisible("Décision", "Aucun déclencheur fiable", '{"critere": "p < 0.05"}')
-    with utiliser_langue("en"):
-        assert ligne_lisible("Décision", "x", None)[0] == "Decision"
+    with utiliser_langue("fr"):
+        etape, message, details = ligne_lisible("Décision", "Aucun déclencheur fiable", '{"critere": "p < 0.05"}')
     assert etape == "Décision" and message == "Aucun déclencheur fiable"
+    assert ligne_lisible("Décision", "x", None)[0] == "Decision"   # étape traduite en anglais
