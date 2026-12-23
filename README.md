@@ -1,5 +1,5 @@
 # EnviroHealth Analyst
-
+![Langage principal](https://img.shields.io/github/languages/top/saakiaya-ctrl/EnvironHealth)
 Application web qui aide les personnes atteintes d'une maladie chronique à découvrir ce qui
 déclenche leurs symptômes. Cette version est consacrée à l'**asthme** : pollution, pollen, air
 froid, humidité, manque de sommeil, sport en extérieur.
